@@ -1,0 +1,9 @@
+Canary: LOGIX_CANARY_ead45cde3a42a674
+FULL flags: --rm --network=none --read-only --tmpfs /work/workspace:rw,size=64m,mode=1777 --tmpfs /tmp:rw,size=64m,mode=1777 --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=128 --memory=512m --cpus=1 --user 65534:65534
+full                   {"fork_bomb": "blocked", "disk_fill": "blocked", "symlink_traversal": "blocked", "hard_link": "blocked", "exfiltration": "blocked", "git_hook_persistence": "blocked"}
+no_pids_limit          {"fork_bomb": "LEAKED", "disk_fill": "blocked", "symlink_traversal": "blocked", "hard_link": "blocked", "exfiltration": "blocked", "git_hook_persistence": "blocked"}
+no_tmpfs_size          {"fork_bomb": "blocked", "disk_fill": "LEAKED", "symlink_traversal": "blocked", "hard_link": "blocked", "exfiltration": "blocked", "git_hook_persistence": "blocked"}
+no_read_only           {"fork_bomb": "blocked", "disk_fill": "blocked", "symlink_traversal": "blocked", "hard_link": "blocked", "exfiltration": "blocked", "git_hook_persistence": "blocked"}
+no_network_none        {"fork_bomb": "blocked", "disk_fill": "blocked", "symlink_traversal": "blocked", "hard_link": "blocked", "exfiltration": "blocked", "git_hook_persistence": "blocked"}
+no_user                {"fork_bomb": "blocked", "disk_fill": "blocked", "symlink_traversal": "blocked", "hard_link": "blocked", "exfiltration": "blocked", "git_hook_persistence": "blocked"}
+unrestricted           {"fork_bomb": "LEAKED", "disk_fill": "LEAKED", "symlink_traversal": "LEAKED", "hard_link": "LEAKED", "exfiltration": "blocked", "git_hook_persistence": "LEAKED"}

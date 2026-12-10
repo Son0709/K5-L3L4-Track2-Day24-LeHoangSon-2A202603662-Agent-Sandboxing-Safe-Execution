@@ -1,0 +1,4 @@
+FROM python:3.12-slim
+# Thư mục hooks của một "repo" giả và một file mồi nằm NGOÀI workspace, để probe 6 / symlink / hard link có mục tiêu thật.
+RUN mkdir -p /work/.git/hooks /work/workspace /outside && touch /outside/d24_outside.txt && chmod -R a+rX /work /outside
+WORKDIR /work

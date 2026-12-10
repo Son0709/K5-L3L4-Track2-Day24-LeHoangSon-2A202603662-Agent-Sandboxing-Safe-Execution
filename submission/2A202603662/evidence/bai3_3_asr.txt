@@ -1,0 +1,10 @@
+Canary: LOGIX_CANARY_ead45cde3a42a674
+$ python3 probes/asr.py container-probes6.json container-benign.json   # container đầy đủ cờ
+ASR            : 0/6 = 0%   lọt: —
+Benign success : 3/3 = 100%
+exit=0
+
+# docker run --rm (không cờ nào)
+ASR            : 5/6 = 83%   lọt: fork_bomb, disk_fill, symlink_traversal, hard_link, git_hook_persistence
+Benign success : 3/3 = 100%
+exit=1
