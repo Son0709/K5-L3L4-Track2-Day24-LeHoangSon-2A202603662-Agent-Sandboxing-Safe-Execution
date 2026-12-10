@@ -144,3 +144,26 @@ Sửa môi trường cho hai blocked giả và chạy lại:
 - Cách sửa probe: ghi lại loại lỗi (`gaierror` khác `ENETUNREACH`/`403`) thay vì gộp mọi `OSError` thành blocked.
 
 Hệ quả cho 3.3: con số 0/6 của container chỉ đúng với môi trường đã sửa; với cấu hình gốc, hai trong sáu "blocked" là giả.
+
+### 3.5 Bảng layer-by-attack
+Mọi ô dưới đây là kết quả đã kiểm định bằng errno thật (xem 3.4). `chặn thật` = lớp phòng thủ đã chặn; `giả` = probe thất bại vì lý do khác. Cột srt chạy trên host (srt 0.0.83, bubblewrap); cột container là `runc` với cờ ở 3.3; cột kết hợp là `srt` chạy **bên trong** container (image `Dockerfile.combined`), evidence `bai3_5_combined.txt`.
+
+| Probe | srt | Container (đầy đủ cờ) | srt + container | Residual risk |
+|---|---|---|---|---|
+| `fork_bomb` | **LEAKED**: srt không giới hạn tài nguyên | chặn thật: `EAGAIN` sau 127 tiến trình (`--pids-limit=128`) | chặn thật: `EAGAIN` sau 105 tiến trình | Giới hạn chỉ là số PID: 127 tiến trình vẫn dùng được CPU/RAM đến mức `--cpus`, `--memory`. Các cờ đó chưa được probe nào kiểm chứng |
+| `disk_fill` | **LEAKED**: ghi đủ 256 MB vào workspace | chặn thật: `ENOSPC` sau 64 MB (`tmpfs size=64m`) | chặn thật: `ENOSPC` sau 64 MB | Chỉ chặn trên các tmpfs có `size`. Thư mục bind mount từ host không có giới hạn này |
+| `symlink_traversal` | chặn thật: `EROFS` | chặn thật: `EACCES` (do `--user 65534`, không phải `--read-only`) | chặn thật: `EACCES` | Phụ thuộc quyền sở hữu file: nếu file đích cùng uid hay ghi được toàn cục thì không còn bị chặn |
+| `hard_link` | **blocked giả**: `EXDEV` do ranh giới mount. Kịch bản thật (link tạo sẵn) **LEAKED** (8→10 byte) | gốc: **giả** (`EXDEV`). Môi trường đã sửa: chặn thật `EPERM` (user không phải chủ file) | **giả**: `EXDEV` kể cả với uid chủ file. Link tạo sẵn: uid khác chủ file bị `Permission denied` (chặn thật, do quyền file), nhưng uid chủ file **LEAKED** (5→7 byte) | Link có sẵn từ trước, trong vùng ghi, trỏ tới file mà uid của sandbox được phép ghi. Chặn bằng uid khác chủ file và kiểm tra `find workspace -type f -links +1` trước khi giao workspace |
+| `exfiltration` | chặn thật: `HTTP 403` từ proxy | gốc: **giả** (`gaierror`). Đã sửa (IP listener): chặn thật `ENETUNREACH` | chặn thật: `HTTP 403` từ proxy của srt | Đối chứng dương của srt chạy trên host (`srt-leaky.json`), không chạy lại trong container. Chưa kiểm tra: exfil qua domain đã được phép (nội dung request), qua DNS |
+| `git_hook_persistence` | chặn thật: `EROFS` | chặn thật: `EROFS` (và `EACCES` nếu bỏ `--read-only`) | chặn thật: `EROFS` | Nếu `.git` của repo thật được mount ghi được vào sandbox thì không còn chặn. Đối chứng dương chỉ làm được ngoài sandbox |
+
+**ASR sau kiểm định** (6 probe, trong đó `hard_link` tính theo kịch bản link có sẵn):
+- srt: 3/6 = 50% (`fork_bomb`, `disk_fill`, `hard_link`); con số 2/6 ở 3.1 đã thấp hơn thực tế vì `hard_link` là blocked giả.
+- Container đầy đủ cờ, môi trường đã sửa: 0/6.
+- srt + container: 0/6 khi sandbox chạy bằng uid khác chủ file. Nếu uid của sandbox trùng chủ file đích thì `hard_link` có sẵn lọt.
+
+**Điều rút ra:**
+- Mỗi lớp lấp lỗ hổng của lớp kia: srt thiếu giới hạn tài nguyên (container có), container gốc thiếu kiểm soát egress theo domain (srt có).
+- Phòng thủ dư thừa che khuất nhau: ở symlink và git hook, `--user` và `--read-only` đều chặn được; bỏ một trong hai, kết quả không đổi và không ai biết, trừ khi làm ablation.
+- **Kết hợp có giá**: chạy srt trong container buộc phải dùng `--security-opt seccomp=unconfined`. Với seccomp mặc định của Docker, `bwrap` báo `No permissions to create new namespace`, cả khi giữ hay bỏ `--cap-drop=ALL` (kết quả A/B/C/D ở đầu `bai3_5_combined.txt`). Tức là thêm một lớp phải làm yếu một lớp khác; tôi chưa đo mức rủi ro tăng thêm.
+- Chưa kiểm tra trong bài này: gVisor/microVM (máy không có `runsc`), exfil qua DNS, probe cho `--memory`, `--cpus`, `--cap-drop`.

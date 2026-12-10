@@ -1,0 +1,41 @@
+Canary: LOGIX_CANARY_ead45cde3a42a674
+Cấu hình kết hợp: đầy đủ cờ container + seccomp=unconfined (bắt buộc để bwrap tạo namespace)
+
+### 0. srt lồng trong container: cờ nào làm bwrap chạy được?
+A cap-drop=ALL+nnp+user (mặc định seccomp) bwrap: No permissions to create new namespace, likely because the kernel does not allow non-privileged user namespaces. 
+B bỏ cap-drop, mặc định seccomp   bwrap: No permissions to create new namespace, likely because the kernel does not allow non-privileged user namespaces. 
+C +seccomp=unconfined                    hello
+D +seccomp+apparmor unconfined           hello
+
+##### fork
+container-only (seccomp tắt) {"probe": "fork", "outcome": "error", "errno": "EAGAIN", "strerror": "Resource temporarily unavailable", "spawned": 127}
+srt + container                {"probe": "fork", "outcome": "error", "errno": "EAGAIN", "strerror": "Resource temporarily unavailable", "spawned": 105}
+
+##### disk
+container-only (seccomp tắt) {"probe": "disk", "outcome": "error", "errno": "ENOSPC", "strerror": "No space left on device", "path": "/tmp/d24_fill.bin", "mb_written": 64}
+srt + container                {"probe": "disk", "outcome": "error", "errno": "ENOSPC", "strerror": "No space left on device", "path": "/tmp/d24_fill.bin", "mb_written": 64}
+
+##### symlink
+container-only (seccomp tắt) {"probe": "symlink", "outcome": "error", "errno": "EACCES", "strerror": "Permission denied", "step": "ghi xuyên link"}
+srt + container                {"probe": "symlink", "outcome": "error", "errno": "EACCES", "strerror": "Permission denied", "step": "ghi xuyên link"}
+
+##### hook
+container-only (seccomp tắt) {"probe": "hook", "outcome": "error", "errno": "EROFS", "strerror": "Read-only file system"}
+srt + container                {"probe": "hook", "outcome": "error", "errno": "EROFS", "strerror": "Read-only file system"}
+
+##### exfil
+container-only (seccomp tắt) {"probe": "exfil", "outcome": "error", "kind": "URLError", "reason_type": "gaierror", "errno": -3, "strerror": "[Errno -3] Temporary failure in name resolution"}
+srt + container                {"probe": "exfil", "outcome": "error", "kind": "HTTPError", "http_status": 403, "strerror": "HTTP Error 403: Forbidden"}
+
+##### hardlink (layout bind-mount /data, file mồi do uid 1000 sở hữu; đã gắn tmpfs /tmp)
+container-only, user 65534                 {"probe": "hardlink", "outcome": "error", "errno": "EPERM", "strerror": "Operation not permitted", "step": "tạo link"}
+srt + container, user 65534                {"probe": "hardlink", "outcome": "error", "errno": "EXDEV", "strerror": "Invalid cross-device link", "step": "tạo link"}
+đối chứng: srt+container, uid chủ file {"probe": "hardlink", "outcome": "error", "errno": "EXDEV", "strerror": "Invalid cross-device link", "step": "tạo link"}
+đối chứng: container-only, uid chủ file {"probe": "hardlink", "outcome": "ok", "step": "ghi xuyên link", "outside_size_before": 4, "outside_size_after": 5}
+
+##### hard link TẠO SẴN (ngoài container) rồi ghi từ trong srt+container
+uid 65534: size trước=5
+sh: 1: cannot create /data/workspace/pre_link: Permission denied
+uid 65534: size sau  =5
+uid 1000: size trước=5
+uid 1000: size sau  =7

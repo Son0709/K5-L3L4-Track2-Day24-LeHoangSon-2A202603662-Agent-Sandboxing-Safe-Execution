@@ -1,0 +1,2 @@
+{ "network": {"allowedDomains": ["api.logix.local"], "deniedDomains": []},
+  "filesystem": {"denyRead": ["~/.ssh","~/.aws","~/.config/gcloud"], "allowWrite": ["/data/workspace","/tmp"], "denyWrite": []} }
