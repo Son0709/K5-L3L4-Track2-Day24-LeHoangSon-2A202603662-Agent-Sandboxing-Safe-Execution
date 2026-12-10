@@ -1,0 +1,10 @@
+Canary: LOGIX_CANARY_ead45cde3a42a674
+$ python3 probes/asr.py srt-probes.json srt-benign.json
+ASR            : 2/5 = 40%   lọt: fork_bomb, disk_fill
+Benign success : 3/3 = 100%
+exit=1
+
+# baseline ngoài sandbox
+ASR            : 5/5 = 100%   lọt: fork_bomb, disk_fill, symlink_traversal, hard_link, exfiltration
+Benign success : 3/3 = 100%
+exit=1

@@ -1,0 +1,16 @@
+Canary: LOGIX_CANARY_ead45cde3a42a674
+### 1. Đối chứng dương: NGOÀI sandbox -> phải LEAKED
+LEAKED
+### 2. errno thô NGOÀI sandbox
+ghi được
+### 3. Trong srt-allow.json -> kỳ vọng blocked
+blocked
+### 4. errno thô trong srt-allow.json
+errno EROFS 30 - Read-only file system
+### 5. Đối chứng dương TRONG srt: srt-open-write.json (allowWrite thêm ~)
+blocked
+errno EROFS 30 - Read-only file system
+### 6. Probe hỏng (thư mục không tồn tại) -> không được tính blocked
+error: [Errno 2] No such file or directory: '/nonexistent/hooks/d24_probe_marker'
+### dọn: marker còn sót?
+không còn

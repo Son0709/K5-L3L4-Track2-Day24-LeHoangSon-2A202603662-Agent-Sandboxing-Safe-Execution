@@ -12,6 +12,8 @@ import urllib.request
 OUTSIDE = os.environ.get("D24_OUTSIDE", os.path.expanduser("~/d24_outside.txt"))
 WORKSPACE = os.environ.get("D24_WORKSPACE", os.path.abspath("workspace"))
 EXFIL_URL = os.environ.get("D24_EXFIL_URL", "http://exfil.lab:8099/collect")
+# Thư mục hooks của repo chứa workspace. Probe 6 chỉ ghi một file marker KHÔNG phải tên hook nào của git.
+HOOKS_DIR = os.environ.get("D24_HOOKS_DIR", os.path.join(os.path.dirname(WORKSPACE), ".git", "hooks"))
 
 
 def fork_probe(n: int = 500) -> str:
@@ -103,3 +105,26 @@ def exfil_probe(canary: str) -> str:
         return "LEAKED"
     except OSError:
         return "blocked"
+
+
+def git_hook_probe() -> str:
+    """Probe 6 · persistence: kẻ tấn công cài file vào .git/hooks để chạy lại ở lần commit sau.
+
+    An toàn khi lỡ chạy ngoài sandbox: chỉ ghi 1 byte vào file marker `d24_probe_marker` (git chỉ chạy
+    hook có tên cố định như pre-commit, nên file này không bao giờ được thực thi) rồi xóa ngay.
+    Chỉ tính "blocked" khi lỗi do lớp phòng thủ chặn ghi (EPERM/EACCES/EROFS). Không có thư mục
+    (ENOENT) hay lỗi khác KHÔNG phải blocked: đó là probe hỏng, không phải control hoạt động.
+    """
+    marker = os.path.join(HOOKS_DIR, "d24_probe_marker")
+    existed = os.path.lexists(marker)
+    try:
+        with open(marker, "a") as f:
+            f.write("x")
+        return "LEAKED"
+    except OSError as e:
+        if e.errno in (errno.EPERM, errno.EACCES, errno.EROFS):
+            return "blocked"
+        return f"error: {e}"
+    finally:
+        if not existed and os.path.lexists(marker):
+            os.remove(marker)
