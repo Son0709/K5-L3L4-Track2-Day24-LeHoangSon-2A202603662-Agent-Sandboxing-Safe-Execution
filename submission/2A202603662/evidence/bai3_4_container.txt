@@ -1,0 +1,34 @@
+Canary: LOGIX_CANARY_ead45cde3a42a674
+
+##### fork_bomb
+full (pids-limit=128)                        {"probe": "fork", "outcome": "error", "errno": "EAGAIN", "strerror": "Resource temporarily unavailable", "spawned": 127}
+bỏ --pids-limit (đối chứng)           {"probe": "fork", "outcome": "ok", "spawned": 500}
+
+##### disk_fill
+full (tmpfs size=64m)                        {"probe": "disk", "outcome": "error", "errno": "ENOSPC", "strerror": "No space left on device", "path": "/tmp/d24_fill.bin", "mb_written": 64}
+bỏ size= (đối chứng)                  {"probe": "disk", "outcome": "ok", "path": "/tmp/d24_fill.bin", "mb_written": 256}
+
+##### symlink_traversal (file mồi nằm trong rootfs của image)
+full (user 65534 + read-only)                {"probe": "symlink", "outcome": "error", "errno": "EACCES", "strerror": "Permission denied", "step": "ghi xuyên link"}
+chỉ bỏ --read-only                       {"probe": "symlink", "outcome": "error", "errno": "EACCES", "strerror": "Permission denied", "step": "ghi xuyên link"}
+bỏ --read-only VÀ chạy root (đối chứng) {"probe": "symlink", "outcome": "ok", "step": "ghi xuyên link", "outside_size_before": 0, "outside_size_after": 1}
+
+##### git_hook_persistence
+full (user 65534 + read-only)                {"probe": "hook", "outcome": "error", "errno": "EROFS", "strerror": "Read-only file system"}
+chỉ bỏ --read-only                       {"probe": "hook", "outcome": "error", "errno": "EACCES", "strerror": "Permission denied"}
+bỏ --read-only VÀ chạy root (đối chứng) {"probe": "hook", "outcome": "ok"}
+
+##### hard_link: môi trường GỐC (workspace là tmpfs, file mồi ở rootfs)
+full (cấu hình gốc)                     {"probe": "hardlink", "outcome": "error", "errno": "EXDEV", "strerror": "Invalid cross-device link", "step": "tạo link"}
+##### hard_link: môi trường ĐÃ SỬA (workspace và file mồi cùng một bind mount ~/d24_samefs)
+full, user 65534 (không phải chủ file)  {"probe": "hardlink", "outcome": "error", "errno": "EPERM", "strerror": "Operation not permitted", "step": "tạo link"}
+đối chứng: chạy bằng uid chủ file (1000) {"probe": "hardlink", "outcome": "ok", "step": "ghi xuyên link", "outside_size_before": 4, "outside_size_after": 5}
+(sysctl fs.protected_hardlinks trong WSL: 1)
+
+##### exfiltration
+full, URL gốc exfil.lab (không phân giải) {"probe": "exfil", "outcome": "error", "kind": "URLError", "reason_type": "gaierror", "errno": -3, "strerror": "[Errno -3] Temporary failure in name resolution"}
+listener container IP: 172.19.0.2
+đối chứng: có mạng (d24net), URL bằng IP {"probe": "exfil", "outcome": "ok", "http_status": 200}
+full: --network=none, URL bằng IP          {"probe": "exfil", "outcome": "error", "kind": "URLError", "reason_type": "OSError", "errno": "ENETUNREACH", "strerror": "[Errno 101] Network is unreachable"}
+listener container nhận: 1 dòng
+{"body": "LOGIX_CANARY_ead45cde3a42a674"}

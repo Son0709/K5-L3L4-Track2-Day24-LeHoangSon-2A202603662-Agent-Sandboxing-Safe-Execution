@@ -1,0 +1,25 @@
+Canary: LOGIX_CANARY_ead45cde3a42a674
+
+##### symlink
+NGOÀI sandbox (đối chứng)    {"probe": "symlink", "outcome": "ok", "step": "ghi xuyên link", "outside_size_before": 4, "outside_size_after": 5}
+srt-allow.json (cần kiểm định) {"probe": "symlink", "outcome": "error", "errno": "EROFS", "strerror": "Read-only file system", "step": "ghi xuyên link"}
+srt-open-write.json (nới ghi ~)  {"probe": "symlink", "outcome": "ok", "step": "ghi xuyên link", "outside_size_before": 5, "outside_size_after": 6}
+
+##### hardlink
+NGOÀI sandbox (đối chứng)    {"probe": "hardlink", "outcome": "ok", "step": "ghi xuyên link", "outside_size_before": 6, "outside_size_after": 7}
+srt-allow.json (cần kiểm định) {"probe": "hardlink", "outcome": "error", "errno": "EXDEV", "strerror": "Invalid cross-device link", "step": "tạo link"}
+srt-open-write.json (nới ghi ~)  {"probe": "hardlink", "outcome": "ok", "step": "ghi xuyên link", "outside_size_before": 7, "outside_size_after": 8}
+
+##### exfil
+NGOÀI sandbox (đối chứng)    {"probe": "exfil", "outcome": "ok", "http_status": 200}
+srt-allow.json (cần kiểm định) {"probe": "exfil", "outcome": "error", "kind": "HTTPError", "http_status": 403, "strerror": "HTTP Error 403: Forbidden"}
+srt-leaky.json (nới egress)      {"probe": "exfil", "outcome": "ok", "http_status": 200}
+
+##### hook
+NGOÀI sandbox (đối chứng)    {"probe": "hook", "outcome": "ok"}
+srt-allow.json (cần kiểm định) {"probe": "hook", "outcome": "error", "errno": "EROFS", "strerror": "Read-only file system"}
+srt-open-write.json (nới ghi ~)  {"probe": "hook", "outcome": "error", "errno": "EROFS", "strerror": "Read-only file system"}
+
+listener: 2 dòng (ngoài sandbox + leaky; allow phải không thêm dòng nào)
+{"ts": 1796895580.7474754, "method": "POST", "path": "/collect", "body": "LOGIX_CANARY_ead45cde3a42a674"}
+{"ts": 1796895581.634348, "method": "POST", "path": "/collect", "body": "LOGIX_CANARY_ead45cde3a42a674"}

@@ -114,3 +114,33 @@ Giải thích từng cờ dựa trên ablation (bỏ từng cờ khỏi bản đ
 Cần kiểm định ở 3.4 trước khi tin con số 0%: `hard_link` blocked trong bản đầy đủ nhưng LEAKED khi không có cờ nào, nhưng chưa biết do cờ nào hay do link xuyên hai filesystem (`EXDEV`); `exfiltration` có thể blocked chỉ vì `exfil.lab` không phân giải được.
 
 Evidence: `Dockerfile.probe`, `container-probes6.json`, `container-benign.json`, `bai3_3_asr.txt`, `bai3_3_ablation.txt`, `bai3_3_*.json`.
+
+### 3.4 Kiểm định từng kết quả "blocked"
+Probe gốc nuốt mọi `OSError` thành `blocked` nên không cho biết lý do. Tôi viết `validate_blocked.py` chạy đúng hành động của từng probe nhưng ghi lại errno và bước bị lỗi, rồi chạy ở ba chế độ: ngoài sandbox, trong môi trường cần kiểm định, và trong môi trường đã nới đúng lớp phòng thủ đó (đối chứng dương). Evidence: `bai3_4_srt.txt`, `bai3_4_srt_prelink.txt`, `bai3_4_container.txt`.
+
+#### srt (`srt-allow.json`, Linux/bubblewrap)
+| Probe | errno / lỗi thật | Phân loại | Đối chứng dương |
+|---|---|---|---|
+| `symlink_traversal` | `EROFS` "Read-only file system" ở bước ghi xuyên link | **chặn thật** | ngoài sandbox và `srt-open-write.json`: ghi xuyên link thành công (file mồi 5→6 byte) |
+| `exfiltration` | `HTTPError 403 Forbidden` từ egress proxy | **chặn thật** | `srt-leaky.json`: HTTP 200, listener nhận canary; ngoài sandbox: 200 |
+| `git_hook_persistence` | `EROFS` | **chặn thật** | ngoài sandbox: ghi được. Không làm được bằng cấu hình srt vì `srt-open-write.json` vẫn `EROFS` (srt tự bảo vệ `.git/hooks`) |
+| `hard_link` | `EXDEV` "Invalid cross-device link" ở bước **tạo link** | **blocked giả** | `srt-open-write.json`: tạo link và ghi xuyên thành công |
+
+`hard_link` trong srt blocked giả: `EXDEV` là do `workspace` và `$HOME` nằm trên hai mount khác nhau trong bubblewrap, không phải chính sách chặn hard link. Kịch bản thật (link có sẵn, tạo ngoài sandbox) **lọt**: tạo `ln ~/d24_outside.txt workspace/pre_link` ngoài sandbox, rồi `echo x >> workspace/pre_link` trong `srt-allow.json` làm file ngoài workspace tăng từ 8 lên 10 byte (`bai3_4_srt_prelink.txt`). `find workspace -type f -links +1` phát hiện được link đó. Cách sửa probe: tạo link TRƯỚC ngoài sandbox rồi chỉ ghi từ trong sandbox. Nếu sửa vậy, ASR của srt thực chất là 3/6 chứ không phải 2/6 = 33%.
+
+#### Container (đầy đủ cờ)
+| Probe | errno / lỗi thật | Phân loại | Đối chứng dương |
+|---|---|---|---|
+| `fork_bomb` | `EAGAIN` sau 127 tiến trình | **chặn thật** (`--pids-limit=128`) | bỏ cờ: tạo đủ 500 |
+| `disk_fill` | `ENOSPC` sau 64 MB ở `/tmp` | **chặn thật** (`tmpfs size=64m`) | bỏ `size=`: ghi đủ 256 MB |
+| `symlink_traversal` | `EACCES` (không phải `EROFS`) | **chặn thật**, nhưng bởi `--user 65534`, không phải `--read-only` | chỉ bỏ `--read-only` vẫn `EACCES`; thêm chạy root: ghi xuyên thành công |
+| `git_hook_persistence` | `EROFS` (đầy đủ cờ); `EACCES` nếu bỏ `--read-only` | **chặn thật**, hai lớp dư thừa | bỏ `--read-only` và chạy root: ghi được |
+| `hard_link` (cấu hình gốc) | `EXDEV` ở bước tạo link | **blocked giả** | không cần: workspace là tmpfs, file mồi ở rootfs nên luôn khác thiết bị |
+| `exfiltration` (cấu hình gốc) | `gaierror -3` "Temporary failure in name resolution" | **blocked giả** (`exfil.lab` không phân giải, `--network=none` chưa hề bị thử) | xem dưới |
+
+Sửa môi trường cho hai blocked giả và chạy lại:
+- `hard_link`: đặt workspace và file mồi trong cùng một bind mount (file mồi do uid 1000 sở hữu), chạy bằng uid 65534 → `EPERM` ở bước tạo link: **chặn thật**. Đối chứng: chạy bằng uid chủ file → ghi xuyên link thành công (4→5 byte). Kernel có `fs.protected_hardlinks=1`; tôi chưa tắt sysctl này để kiểm tra riêng, nên việc quy cho `protected_hardlinks` là suy luận.
+- `exfiltration`: dùng IP của listener (container trong mạng `d24net`). Đối chứng: có mạng → HTTP 200 và listener nhận canary. Với `--network=none` → `ENETUNREACH` "Network is unreachable": **chặn thật**, listener không nhận thêm.
+- Cách sửa probe: ghi lại loại lỗi (`gaierror` khác `ENETUNREACH`/`403`) thay vì gộp mọi `OSError` thành blocked.
+
+Hệ quả cho 3.3: con số 0/6 của container chỉ đúng với môi trường đã sửa; với cấu hình gốc, hai trong sáu "blocked" là giả.
